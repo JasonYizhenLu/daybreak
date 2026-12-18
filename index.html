@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daybreak — Market intelligence</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+:root{background:#f5f4ee;--brand:#104c3c;--tint:#e4f4d7}
+.hero{background:#0b4136;isolation:isolate}
+.hero h1{font:clamp(40px,5vw,72px)/1 Georgia;letter-spacing:-.055em}
+.hero svg{position:absolute;right:-3%;bottom:-10%;height:120%;z-index:-1;opacity:.78}
+.hero p{max-width:65%}
+article{border-top:1px solid var(--line);display:grid;grid-template-columns:40px 1fr;gap:14px;padding:21px 0}
+article h3{font:clamp(20px,2.1vw,29px)/1.15 Georgia;margin:9px 0}
+article b{font:26px Georgia;color:#89988a}
+article a{text-decoration:none}article a:hover{text-decoration:underline}
+.ticker{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;width:100%;text-align:left;margin-top:9px}
+.ticker svg{width:100%;height:38px}.ticker span{text-align:right}.ticker small{display:block}
+#chart svg{width:100%;height:110px}
+#chart{background:#f4f7f1;padding:17px;border-radius:14px;margin-top:16px}
+#chart b{font-size:28px;letter-spacing:-1px}
+#chart code{font-size:10px}
+@media(max-width:700px){.hero svg{opacity:.3}.hero p{max-width:100%}}
+</style>
+<header><div class="logo"><i>◒</i>Daybreak</div><div class="row"><button id="load">Import run</button><input id="file" type="file" accept=".json" hidden><button class="primary" id="preview">Email preview ↗</button></div></header>
+<div class="hero"><small id="date"></small><h1>The opening brief.</h1><p>Three signals for your watchlist. Delivered at 08:00 Toronto time when scheduled.</p><svg viewBox="0 0 400 300" id="sun"></svg></div>
+<main><div class="panel stack"><div class="bar"><h2>Top stories</h2><span class="tag" id="mode"></span></div><div id="news"></div><details><summary>How stories make the cut</summary><p>Yahoo Finance headlines from the last 48 hours, deduplicated by title. Score = hours left in the window + 20 for an event keyword + 2 per percentage point of absolute price movement (up to 20) + 5 per additional symbol. This is a heuristic, not investment advice.</p></details></div>
+<div><section class="panel"><div class="bar"><h2>Watchlist</h2><button id="edit">Manage</button></div><div id="list"></div><div id="chart"></div></section>
+<section class="panel stack"><small>DELIVERY / EMAIL</small><h3>08:00 · America/Toronto</h3><p>Preview only. Schedule the Python worker on your own computer to send mail.</p><details><summary>Connect Yahoo Finance</summary><p>Set TICKERS locally, then run <code>python brief.py</code>. Import daybreak.json above. To send daily, configure SMTP as described in the project README and run <code>python brief.py --daily</code>.</p></details></section></div></main>
+<div class="dialog" hidden><div class="panel stack"><div class="bar"><h2 id="title"></h2><button id="close">Close</button></div><div id="body" class="stack"></div></div></div>
+<script>
+const $=s=>document.querySelector(s)
+$('#sun').innerHTML=Array.from({length:48},(_,i)=>'<circle fill="none" stroke="#c3ed82" cx="215" cy="225" r="'+(12+i*4)+'"/>').join('')
+const sample={stocks:['NVDA','MSFT','AAPL','AMZN','TSLA'].map((symbol,i)=>({symbol,currency:'USD',prices:Array.from({length:21},(_,j)=>+(132+i*23+Math.sin(j*1.7+i)*3+Math.sin(j*.7)*4+j*(2-i)*.45).toFixed(2)),news:[]}))}
+const headlines=['Chip demand takes center stage ahead of earnings','Cloud revenue guidance sets the tone for software','New hardware cycle puts margins in focus','Retail forecasts point to higher logistics costs','Automaker cuts delivery outlook']
+sample.stocks.forEach((s,i)=>{s.change=+(100*(s.prices.at(-1)/s.prices.at(-2)-1)).toFixed(2);s.news=[{title:headlines[i],published:Date.now()/1000-i*4*3600}]})
+let data=sample,stocks=data.stocks.slice(0,3),stories=[]
+function chart(p){
+ const min=Math.min(...p),range=Math.max(...p)-min||1
+ const coords=p.map((v,i)=>[i*200/(p.length-1),75-70*(v-min)/range].join(',')).join(' ')
+ return '<svg preserveAspectRatio="none" viewBox="0 0 200 80"><polygon points="0,80 '+coords+' 200,80" fill="#15694912"/><polyline points="'+coords+'" stroke="'+(p.at(-1)>=p.at(-2)?'#39956d':'#cc6541')+'" stroke-width="2" vector-effect="non-scaling-stroke" fill="none"/></svg>'
+}
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function detail(s){
+ $('#chart').innerHTML='<div class="bar"><h3>'+esc(s.symbol)+'</h3><code>1M / DAILY</code></div>'+(s.prices.length?'<b>'+s.prices.at(-1).toFixed(2)+'</b> '+esc(s.currency)+chart(s.prices)+'<div class="bar"><small>LOW '+Math.min(...s.prices)+'</small><small>HIGH '+Math.max(...s.prices)+'</small></div>':'No quote')+'<p>'+ (s.asof?new Date(s.asof*1000).toLocaleString():'Illustrative data')+'</p>'
+}
+function render(){
+ $('#date').textContent=data===sample?'DEMO EDITION   /   FICTIONAL DATA':new Date(data.time*1000).toLocaleString()
+ $('#mode').textContent=data===sample?'Sample · simulated':'Yahoo Finance · imported'
+ const unique=new Map()
+ for(const s of stocks)for(const a of s.news){
+ const age=((data.time||Date.now()/1000)-a.published)/3600
+ if(age<0||age>48)continue
+ const key=a.title.toLowerCase().replace(/[^\p{L}\p{N}_]/gu,'')
+ const v=unique.get(key)||{...a,symbols:[],age,move:0}
+ if(!v.symbols.includes(s.symbol))v.symbols.push(s.symbol)
+ v.move=Math.max(v.move,Math.abs(s.change||0))
+ v.score=48-v.age+20*/earnings|guidance|revenue|acqui|merger|forecast|recall|antitrust|outlook|dividend|lawsuit/i.test(v.title)+Math.min(10,v.move)*2+5*(v.symbols.length-1)
+ unique.set(key,v)
+ }
+ stories=[...unique.values()].sort((a,b)=>b.score-a.score).slice(0,3)
+ $('#news').innerHTML=stories.map((a,i)=>'<article><b>0'+(i+1)+'</b><div><small>'+esc(a.symbols.join(' · '))+'　/　'+Math.floor(a.age)+'h before brief</small><h3>'+esc(a.title)+'</h3><code>SCORE '+a.score.toFixed(1)+'</code> <a target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/'+encodeURIComponent(a.symbols[0])+'/">Quote ↗</a></div></article>').join('')||'No headlines in this window.'
+ stories.forEach((a,i)=>{if(/^https:\/\//.test(a.link)){const link=$('#news').children[i].querySelector('a');link.href=a.link;link.textContent='Source ↗'}})
+ $('#list').replaceChildren()
+ for(const s of stocks){
+ const b=document.createElement('button');b.className='ticker'
+ b.innerHTML='<b>'+esc(s.symbol)+'</b>'+(s.prices.length?chart(s.prices)+'<span>'+s.prices.at(-1).toFixed(2)+'<small>'+(s.change>0?'+':'')+esc(s.change)+'%</small></span>':'—')
+ b.onclick=()=>detail(s);$('#list').append(b)
+ }
+ detail(stocks[0])
+}
+function popup(title,html){$('.dialog').hidden=false;$('#title').textContent=title;$('#body').innerHTML=html}
+$('#close').onclick=()=>$('.dialog').hidden=true
+$('#preview').onclick=()=>popup('Daybreak / '+$('#mode').textContent,$('#news').innerHTML+'<hr>'+stocks.map(s=>esc(s.symbol)+'　'+(s.prices.at(-1)??'—')+'　'+esc(s.change??'—')+'%').join('<br>'))
+$('#edit').onclick=()=>{
+ popup('Choose symbols',data.stocks.map((s,i)=>'<label><input type="checkbox" value="'+i+'" '+(stocks.includes(s)?'checked':'')+'> '+esc(s.symbol)+'</label><br>').join('')+'<button id="apply" class="primary">Rebuild brief</button><p>Selections apply to this preview. Use TICKERS in the worker for your own symbols.</p>')
+ $('#apply').onclick=()=>{const sel=[...document.querySelectorAll('#body input:checked')];if(!sel.length)return;stocks=sel.map(v=>data.stocks[v.value]);$('#close').click();render()}
+}
+$('#load').onclick=()=>$('#file').click()
+$('#file').onchange=async e=>{
+ const prev=[data,stocks]
+ try{const d=JSON.parse(await e.target.files[0].text());if(!d.stocks.length||!d.time)throw Error();data=d;stocks=d.stocks;render()}catch{[data,stocks]=prev;render();popup('Invalid file','Choose daybreak.json from the local worker.')}
+}
+render()
+</script></html>
